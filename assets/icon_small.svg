@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><defs>
+    <linearGradient id="sisignalgeneratorSbg" gradientUnits="userSpaceOnUse" x1="8" y1="8" x2="248" y2="152.0"><stop offset="0" stop-color="#aab2e6"/><stop offset="1" stop-color="#3f4578"/></linearGradient>
+    <linearGradient id="sisignalgeneratorSgloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset="1" stop-color="#fff" stop-opacity=".02"/></linearGradient>
+    <linearGradient id="sisignalgeneratorSbevel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>
+    <linearGradient id="sisignalgeneratorSstreak" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#aab2e6" stop-opacity="0"/><stop offset="1" stop-color="#aab2e6" stop-opacity="1"/></linearGradient>
+    <filter id="sisignalgeneratorSblur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7"/></filter>
+  </defs>
+  <g transform="rotate(0 128.0 128.0)">
+    <rect x="8" y="20.0" width="240" height="240" rx="56" fill="#000" opacity=".35" filter="url(#sisignalgeneratorSblur)"/>
+    <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#sisignalgeneratorSbg)"/>
+    <rect x="10" y="10" width="236" height="115.19999999999999" rx="44.800000000000004" fill="url(#sisignalgeneratorSgloss)"/>
+    <rect x="9" y="9" width="238" height="238" rx="56" fill="none" stroke="url(#sisignalgeneratorSbevel)" stroke-width="2"/>
+    <circle cx="58.4" cy="56.0" r="16.8" fill="#d4d8f2" opacity="0"/>
+    <g transform="translate(137.7 132.5) scale(1.7)" opacity=".28"><rect x="-46.0" y="-42" width="13.4" height="50" fill="#000"/><rect x="-32.9" y="-42" width="13.4" height="50" fill="#000"/><rect x="-19.7" y="-42" width="13.4" height="50" fill="#000"/><rect x="-6.5" y="-42" width="13.4" height="50" fill="#000"/><rect x="6.6" y="-42" width="13.4" height="50" fill="#000"/><rect x="19.8" y="-42" width="13.4" height="50" fill="#000"/><rect x="32.9" y="-42" width="13.4" height="50" fill="#000"/><path d="M-44 28 C-36 8 -28 8 -22 28 S-8 48 0 28 S14 8 22 28 S36 48 44 28" stroke="#000" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="9"/></g>
+    <g transform="translate(135.2 129.0) scale(1.7)"><rect x="-46.0" y="-42" width="13.4" height="50" fill="#ffffff"/><rect x="-32.9" y="-42" width="13.4" height="50" fill="#ffe23d"/><rect x="-19.7" y="-42" width="13.4" height="50" fill="#35e6f5"/><rect x="-6.5" y="-42" width="13.4" height="50" fill="#3fe06a"/><rect x="6.6" y="-42" width="13.4" height="50" fill="#ff4fd8"/><rect x="19.8" y="-42" width="13.4" height="50" fill="#ff4a4a"/><rect x="32.9" y="-42" width="13.4" height="50" fill="#3d6bff"/><path d="M-44 28 C-36 8 -28 8 -22 28 S-8 48 0 28 S14 8 22 28 S36 48 44 28" stroke="#fff" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="9"/></g>
+  </g></svg>

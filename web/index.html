@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SI Signal Generator</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="app.css">
+<script>window.TOKEN = "__TOKEN__";</script>
+</head>
+<body>
+<header class="top">
+  <div class="emblem"><img src="icon.svg" alt="" width="40" height="40"></div>
+  <div>
+    <div class="wordmark"><span class="si">SI</span> <span class="nm">Signal Generator</span></div>
+    <div class="byline"><span id="ver">v0</span> · BY <b>STREAMING IDIOT</b></div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="send" class="on">Send</button>
+    <button role="tab" data-tab="check">Check</button>
+    <button role="tab" data-tab="run">Auto run</button>
+    <button role="tab" data-tab="help">Help</button>
+  </nav>
+  <div class="spacer"></div>
+  <div id="air" class="chip"><span class="dot idle"></span><span>Not sending</span></div>
+</header>
+
+<!-- ============ SEND ============ -->
+<section class="page" id="p-send">
+  <div class="dest glass">
+    <div class="f"><label for="proto">Send as</label><select id="proto" data-s="proto"><option value="srt">SRT</option><option value="udp">UDP</option><option value="rtp">RTP</option><option value="rist">RIST</option><option value="rtmp">RTMP</option><option value="file">File</option></select></div>
+    <div class="f" data-for="srt"><label for="mode">SRT mode</label><select id="mode" data-s="mode"><option value="caller">Caller: connect to them</option><option value="listener">Listener: they connect here</option><option value="rendezvous">Rendezvous</option></select></div>
+    <div class="f grow" data-for="srt udp rtp rist" id="hostF"><label for="host">Address</label><input type="text" id="host" data-s="host" spellcheck="false" placeholder="203.0.113.10"></div>
+    <div class="f" data-for="srt udp rtp rist"><label for="port">Port</label><input type="number" id="port" data-s="port" min="1" max="65535"></div>
+    <div class="f" data-for="srt rist"><label for="lat">Latency, ms</label><input type="number" id="lat" data-s="latency" min="20" max="8000" step="10"></div>
+    <div class="f grow" data-for="rtmp"><label for="url">Server address and stream key</label><input type="text" id="url" data-s="url" spellcheck="false" placeholder="rtmp://server/app/key"></div>
+    <div class="f grow" data-for="file"><label for="file">Save to</label><div class="row"><input type="text" id="file" data-s="file" spellcheck="false" placeholder="Path ending in .ts, .mp4, .mov, .mkv or .mxf"><button class="btn small" id="pickSave" hidden>Browse…</button></div></div>
+    <div class="f" data-for="file"><label for="secs">Seconds</label><input type="number" id="secs" data-s="seconds" min="0" max="86400"></div>
+    <div class="f fmt"><label for="more">Format</label><button class="btn" id="more" title="Picture, codec, sound, encryption and overlays">…</button></div>
+  </div>
+
+  <div class="cols">
+    <aside class="cats" id="cats"></aside>
+    <div class="lib">
+      <div class="libbar"><input type="text" id="q" placeholder="Search all tests: name, number or what it checks" spellcheck="false"><span id="count"></span></div>
+      <div class="grid" id="grid" tabindex="-1"></div>
+    </div>
+    <aside class="side" id="side"></aside>
+  </div>
+</section>
+
+<!-- ============ CHECK ============ -->
+<section class="page" id="p-check" hidden>
+  <div class="two">
+    <div class="glass form">
+      <h2>Check what arrives</h2>
+      <p class="lead">Reads a stream or file that carries one of these test signals and measures it. Run it at the far end of the path.</p>
+      <div class="f"><label for="cfrom">Get the signal by</label><select id="cfrom"><option value="listen">SRT: wait for a sender to connect here</option><option value="call">SRT: connect to an address</option><option value="url">Another address (UDP, RTP, RIST, RTMP, HLS)</option><option value="file">Opening a recording</option></select></div>
+      <div class="f" data-c="call"><label for="chost">Address</label><input type="text" id="chost" spellcheck="false" placeholder="203.0.113.10"></div>
+      <div class="f" data-c="listen call"><label for="cport">Port</label><input type="number" id="cport" value="9000" min="1" max="65535"></div>
+      <div class="f" data-c="url"><label for="curl">Address</label><input type="text" id="curl" spellcheck="false" placeholder="udp://@:5000"></div>
+      <div class="f" data-c="file"><label for="cfile">File</label><div class="row"><input type="text" id="cfile" spellcheck="false" placeholder="Full path of the recording"><button class="btn small" id="pickOpen" hidden>Browse…</button></div></div>
+      <div class="pair" data-c="listen call">
+        <div class="f"><label for="clat">Latency, ms</label><input type="number" id="clat" value="200" min="20" max="8000"></div>
+        <div class="f"><label for="cpass">Passphrase</label><input type="password" id="cpass" autocomplete="off"></div>
+      </div>
+      <div class="f" data-c="call"><label for="csid">Stream ID</label><input type="text" id="csid" spellcheck="false"></div>
+      <div class="f"><label for="csec">Measure for, seconds</label><input type="number" id="csec" value="12" min="4" max="3600"></div>
+      <p class="tip" id="listenTip" data-c="listen"></p>
+      <div class="acts"><button class="btn go" id="cgo">Start check</button></div>
+      <div class="err" id="cerr" hidden></div>
+    </div>
+    <div class="results" id="cres"></div>
+  </div>
+</section>
+
+<!-- ============ AUTO RUN ============ -->
+<section class="page" id="p-run" hidden>
+  <div class="two">
+    <div class="glass form">
+      <h2>Run a list of tests</h2>
+      <div id="runs" class="runs"></div>
+      <div class="f"><label for="rlist">Or type test numbers</label><input type="text" id="rlist" spellcheck="false" placeholder="1, 110-115, 300, 560-570"></div>
+      <div class="f"><label for="rsec">Seconds per test</label><input type="number" id="rsec" value="15" min="8" max="3600"></div>
+      <div class="f"><label for="rcheck">Measure each test</label><select id="rcheck"><option value="none">No, only send to the destination</option><option value="loop">On this computer, through a real SRT link</option><option value="url">Read it back from an address</option></select></div>
+      <div class="f" id="rurlF" hidden><label for="rurl">Read back from</label><input type="text" id="rurl" spellcheck="false" placeholder="srt://203.0.113.10:9001"></div>
+      <p class="tip" id="rinfo"></p>
+      <div class="acts"><button class="btn go" id="rgo">Start run</button></div>
+      <div class="err" id="rerr" hidden></div>
+    </div>
+    <div class="results" id="rres"></div>
+  </div>
+</section>
+
+<!-- ============ HELP ============ -->
+<section class="page" id="p-help" hidden><div class="help" id="help"></div></section>
+
+<!-- format sheet -->
+<dialog id="sheet">
+  <h2>Format and link settings</h2>
+  <div class="sheetgrid">
+    <fieldset><legend>Picture</legend>
+      <div class="f"><label for="size">Size</label><select id="size" data-s="size"><option value="1280x720">1280 × 720</option><option value="1920x1080">1920 × 1080</option><option value="3840x2160">3840 × 2160</option><option value="720x576">720 × 576</option><option value="720x480">720 × 480</option></select></div>
+      <div class="f"><label for="fps">Frame rate</label><select id="fps" data-s="fps"><option value="24000/1001">23.976</option><option value="24">24</option><option value="25">25</option><option value="30000/1001">29.97</option><option value="30">30</option><option value="50">50</option><option value="60000/1001">59.94</option><option value="60">60</option></select></div>
+      <div class="f"><label for="codec">Codec</label><select id="codec" data-s="codec"><option value="h264">H.264</option><option value="hevc">HEVC</option><option value="mpeg2">MPEG-2</option></select></div>
+      <div class="f"><label for="encoder">Encoder</label><select id="encoder" data-s="encoder"><option value="cpu">Processor</option></select></div>
+      <div class="f"><label for="kbps">Video, kb/s</label><input type="number" id="kbps" data-s="kbps" min="200" max="200000" step="500"></div>
+      <div class="f"><label for="gop">Keyframe every, s</label><input type="number" id="gop" data-s="gopSec" min="0" max="20" step="0.5"></div>
+      <div class="f"><label for="depth">Bit depth</label><select id="depth" data-s="depth"><option value="8">8-bit</option><option value="10">10-bit</option></select></div>
+      <div class="f"><label for="chroma">Chroma</label><select id="chroma" data-s="chroma"><option value="420">4:2:0</option><option value="422">4:2:2</option></select></div>
+      <label class="toggle"><input type="checkbox" data-s="cbr"><span></span>Constant bitrate</label>
+    </fieldset>
+    <fieldset><legend>Sound</legend>
+      <div class="f"><label for="acodec">Codec</label><select id="acodec" data-s="audioCodec"><option value="aac">AAC</option><option value="mp2">MPEG Layer II</option><option value="ac3">Dolby Digital</option><option value="eac3">Dolby Digital Plus</option><option value="opus">Opus</option><option value="s302m">SMPTE 302M PCM</option><option value="none">No sound</option></select></div>
+      <div class="f"><label for="akbps">Per stereo pair, kb/s</label><input type="number" id="akbps" data-s="audioKbps" min="32" max="640" step="32"></div>
+      <div class="f"><label for="lineup">Line-up level</label><select id="lineup" data-s="lineUp"><option value="-20">−20 dBFS (SMPTE)</option><option value="-18">−18 dBFS (EBU)</option></select></div>
+      <legend class="l2">On the picture</legend>
+      <div class="f"><label for="station">Station name</label><input type="text" id="station" data-s="station" maxlength="40"></div>
+      <label class="toggle"><input type="checkbox" data-s="label"><span></span>Name and clock label</label>
+      <label class="toggle" title="A small coded strip at the top edge. The checker reads frame number and send time from it."><input type="checkbox" data-s="strip"><span></span>Measurement strip</label>
+    </fieldset>
+    <fieldset><legend>SRT</legend>
+      <div class="f"><label for="pass">Passphrase, 10 to 79 characters</label><input type="password" id="pass" data-s="passphrase" autocomplete="off" maxlength="79"></div>
+      <div class="f"><label for="keylen">Key length</label><select id="keylen" data-s="keyLen"><option value="16">AES-128</option><option value="24">AES-192</option><option value="32">AES-256</option></select></div>
+      <div class="f"><label for="sid">Stream ID</label><input type="text" id="sid" data-s="streamId" spellcheck="false" maxlength="512"></div>
+      <div class="f"><label for="oh">Recovery bandwidth, %</label><input type="number" id="oh" data-s="overhead" min="5" max="100"></div>
+      <div class="f"><label for="pkt">Packet size, bytes</label><select id="pkt" data-s="pktSize"><option>1316</option><option>1128</option><option>940</option><option>752</option><option>564</option><option>376</option><option>188</option></select></div>
+      <div class="f"><label for="copies">Copies, on ports counting up</label><input type="number" id="copies" data-s="copies" min="1" max="32"></div>
+      <label class="toggle" title="SRT goes through a small relay in the app, which reads round trip time, loss and resends from the packets. The network tests need it."><input type="checkbox" data-s="relay"><span></span>Link statistics and network tests</label>
+    </fieldset>
+    <fieldset><legend>Network simulator</legend>
+      <p class="tip">Applied to every test, so you can combine it with any picture. Leave at zero for a clean link.</p>
+      <div class="f"><label for="nloss">Packet loss, %</label><input type="number" id="nloss" data-n="loss" min="0" max="60" step="0.5"></div>
+      <div class="f"><label for="nburst">Lost in a row</label><input type="number" id="nburst" data-n="burst" min="1" max="100"></div>
+      <div class="f"><label for="ndelay">Delay each way, ms</label><input type="number" id="ndelay" data-n="delay" min="0" max="2000" step="10"></div>
+      <div class="f"><label for="njit">Jitter, ± ms</label><input type="number" id="njit" data-n="jitter" min="0" max="500" step="5"></div>
+      <div class="f"><label for="nre">Out of order, %</label><input type="number" id="nre" data-n="reorder" min="0" max="50"></div>
+      <div class="f"><label for="ncap">Speed limit, kb/s</label><input type="number" id="ncap" data-n="kbps" min="0" max="1000000" step="500"></div>
+    </fieldset>
+  </div>
+  <div class="acts"><span class="tip">A test that needs its own format changes only what it needs, while it runs.</span><button class="btn go" id="sheetOk">Done</button></div>
+</dialog>
+<script src="help.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
