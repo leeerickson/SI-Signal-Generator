@@ -73,10 +73,10 @@ public static class Encode
     static List<string> Audio(Graph g)
     {
         var e = g.S; var a = new List<string>();
-        string c = e.AudioCodec switch { "mp2" => "mp2", "ac3" => "ac3", "eac3" => "eac3", "opus" => "libopus", "s302m" => "s302m", _ => "aac" };
+        string c = e.AudioCodec switch { "mp2" => "mp2", "ac3" => "ac3", "eac3" => "eac3", "opus" => "libopus", "s302m" => "s302m", "pcm" => "pcm_s24le", _ => "aac" };
         a.AddRange(new[] { "-c:a", c });
         if (c == "s302m") a.AddRange(new[] { "-strict", "-2", "-sample_fmt", "s32", "-bits_per_raw_sample:a", "24" });
-        else
+        else if (c != "pcm_s24le")
         {
             int ch = g.AudioLayouts.Count == 0 ? 2 : g.AudioLayouts.Max(l => l == "5.1" ? 6 : l == "7.1" ? 8 : l == "mono" ? 1 : 2), kb = e.AudioKbps;
             if (c == "mp2") kb = kb <= 192 ? 192 : 256;
@@ -95,6 +95,7 @@ public static class Encode
         var graph = g.Build();
         if (e.AudioCodec == "s302m" && g.AudioLayouts.Contains("mono")) e.AudioCodec = "aac";
         if (e.AudioCodec is "ac3" or "eac3" or "mp2" && g.AudioLayouts.Any(l => l == "7.1" || l == "5.1" && e.AudioCodec == "mp2")) e.AudioCodec = "aac";
+        if (container?.EndsWith(".mxf", StringComparison.OrdinalIgnoreCase) == true && e.AudioCodec != "none") e.AudioCodec = "pcm"; // MXF takes uncompressed sound only
         var a = new List<string> { "-v", "warning", "-stats_period", "1", "-progress", "pipe:2", "-nostats" };
         if (realtime) a.AddRange(new[] { "-re", "-readrate_initial_burst", "0.05" });
         // the graph goes through a file: long graphs pass the command-line limit on Windows

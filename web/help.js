@@ -33,7 +33,7 @@ const HELP = `
 <h2>The measurement strip</h2>
 <p>The thin row of black and white cells at the top holds the frame number, the time it was made and the test number. The checker needs it for lost frames, delay and lip sync. It survives scaling and heavy compression, but not a crop or a graphic on top. You can turn it off under Format; charts can still be judged by eye.</p>
 <h2>The network simulator</h2>
-<p>SRT passes through a small relay inside the app. The relay reads the link figures from the SRT packets, and the network tests make it drop, hold back or reorder packets in both directions. Loss from the simulator comes on top of whatever your real network loses. You can also set your own conditions under Format and use them with any test.</p>
+<p>SRT passes through a small relay inside the app. The relay reads the link figures from the SRT packets, and the network tests make it drop, hold back or reorder packets in both directions. Random loss starts once the connection is made. Loss from the simulator comes on top of whatever your real network loses. You can also set your own conditions under Format and use them with any test.</p>
 <h2>Before you use it on air</h2>
 <p>Tests with a warning flash, are loud, or break the stream on purpose. Fast flashing can trigger seizures in people with photosensitive epilepsy; ITU-R BT.1702 describes the limits <sup>4</sup>. Turn monitors down before the audio level tests. Do not send the Stream fault tests to a service that viewers are watching.</p>
 <h2>If nothing arrives</h2>

@@ -28,6 +28,8 @@ public sealed class SrtStats
     public long SimLost { get; set; }           // taken out by the network simulator
     public long SimDelayed { get; set; }
     public int Connections { get; set; }
+    /// <summary>SRT packets that don't hold whole transport packets: when one is lost, two others are damaged.</summary>
+    public long Misaligned { get; set; }
     public bool Encrypted { get; set; }
     public string? Reject { get; set; }
     public double SilentSec { get; set; }
@@ -135,7 +137,9 @@ public sealed class SrtRelay : IDisposable
             double el = t - _simStart, k = m.Ramp > 0 ? el % m.Ramp / m.Ramp : 1;
             if (m.OutLen > 0 && el % m.OutEvery > m.OutEvery - m.OutLen) lost = true;
             if (m.Mtu > 0 && n > m.Mtu) lost = true;
-            if (!lost && m.Loss > 0)
+            // random loss spares the handshake: many receivers take one caller only and hang on a half-made connection
+            bool hello = b[0] == 0x80 && b[1] == 0;
+            if (!lost && !hello && m.Loss > 0)
             {
                 // each start removes a run with mean length Burst, so the average stays at Loss
                 if (_burst > 0) { _burst--; lost = true; }
@@ -190,6 +194,7 @@ public sealed class SrtRelay : IDisposable
                 _s.Packets++; _bytes += n + 28; uint w = U32(b, 4);
                 if ((w & 0x04000000) != 0) { _s.Retransmitted++; _rbytes += n + 28; }
                 _s.Encrypted = (w & 0x18000000) != 0;
+                if (!_s.Encrypted && ((n - 16) % 188 != 0 || n > 16 && b[16] != 0x47)) _s.Misaligned++;
                 if (!_s.Connected) { _s.Connected = true; _s.State = "connected"; _s.Connections++; _s.Reject = null; }
                 return;
             }

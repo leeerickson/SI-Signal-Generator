@@ -53,6 +53,7 @@ public sealed class AutoRun : IDisposable
         using var ss = new SendSession(s); ss.Start(t); var r = await rx; var st = ss.Status();
         if (st.Error != null) { r.Error = st.Error; r.Level = "error"; r.Verdict = st.Error; }
         if (st.Note != null) r.Items.Insert(0, new() { Group = "Sender", Name = "Encoder speed", Value = $"{st.Speed:0.00}×", Level = "warn", Note = st.Note });
+        if (st.Note != null && st.Error == null && st.Speed < .97 && r.Level == "error") { r.Level = "warn"; r.Verdict = $"This computer is too slow for this test ({st.Speed:0.00}× speed), so the result says nothing about the link"; }
         return Want(t, r);
     }
     public void Stop() => _cts.Cancel();

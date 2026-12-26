@@ -107,7 +107,7 @@ public sealed class Checker
             return (null, stamps, file);
         }
         // raw bytes: receiver → this program (file + TS meter) → decoder, so timing is measured on live frames
-        using var rx = Ffmpeg.Start(new[] { "-v", "warning", "-fflags", "+nobuffer", "-f", "data", "-i", input, "-map", "0", "-c", "copy", "-flush_packets", "1", "-f", "data", "pipe:1" }); rx.StandardInput.Close();
+        using var rx = Ffmpeg.Start(new[] { "-v", "warning", "-fflags", "+nobuffer", "-raw_packet_size", "1316", "-f", "data", "-i", input, "-map", "0", "-c", "copy", "-flush_packets", "1", "-f", "data", "pipe:1" }); rx.StandardInput.Close();
         var tail = new Queue<string>(); var te = Task.Run(() => { string? l; while ((l = rx.StandardError.ReadLine()) != null) { tail.Enqueue(l); while (tail.Count > 6) tail.Dequeue(); } });
         Process? dec = null; Task? tv = null;
         try
@@ -188,17 +188,30 @@ public sealed class Checker
             if (good.Count == 0) Add("Picture", "Measurement strip", "not found", "warn", fr.Count == 0 ? "No frame could be decoded." : "Lost frames, delay and lip sync need the strip. Turn it on at the sender, and check that nothing crops the top of the picture.");
             else
             {
-                // a live capture is cut off in the middle of a picture group: the last pictures can be half there or out of order
-                if (ts != null && good.Count > 40) good.RemoveRange(good.Count - 10, 10);
+                // a capture or recording is cut off in the middle of a picture group: the last pictures can be half there or out of order
+                if (good.Count > 40) good.RemoveRange(good.Count - 10, 10);
                 var seg = Continuity(good); r.Lost = seg.lost; r.Repeated = seg.repeated;
                 Add("Picture", "Lost frames", $"{seg.lost} of {seg.total}", seg.lost == 0 ? "ok" : soft, seg.lost == 0 ? "" : softNote);
                 Add("Picture", "Repeated frames", seg.repeated.ToString(), seg.repeated == 0 ? "ok" : "warn", seg.repeated > seg.total / 10 ? "A regular pattern of repeats means a frame-rate conversion in the path." : "");
-                if (seg.disorder > 0) Add("Picture", "Frames out of order", seg.disorder.ToString(), "error", "The decoder or a converter shows frames in the wrong order.");
+                if (seg.disorder > 0) Add("Picture", "Frames out of order", seg.disorder.ToString(), soft, "The decoder or a converter shows frames in the wrong order.");
                 int bad = fr.Count - fr.Count(f => f.Valid); if (bad > 0) Add("Picture", "Unreadable frames", $"{bad} of {fr.Count}", bad > fr.Count / 20 + 2 ? soft == "info" ? "info" : "warn" : "info", "Damaged picture, or frames before the first keyframe.");
                 if (t != null && Settings.Rate(t.Over?.Fps ?? "0") is > 0 and var want && !double.IsNaN(fps) && Math.Abs(want - fps) > .02 && t.Over!.Scan == null) Add("Picture", "Frame rate", $"{fps:0.##}", "error", $"This test is sent at {want:0.##}. Something converts the frame rate.");
             }
             int black = 0, run = 0; double freeze = 0; foreach (var f in fr) { if (f.Mean < 18) black++; if (f.Diff < .02 && f.I > 0) { run++; freeze = Math.Max(freeze, run / (fps > 0 ? fps : 25)); } else run = 0; }
             if (good.Count == 0) { Add("Picture", "Black picture", black == 0 ? "none" : $"{100.0 * black / Math.Max(1, fr.Count):0} % of the time", black > fr.Count / 4 ? "warn" : "ok"); Add("Picture", "Longest freeze", $"{freeze:0.0} s", freeze > 1 ? "warn" : "ok"); }
+        }
+
+        if (vline.Success && fr.Count > 0 && (_cc > 0 || t?.Captions != null))
+        {
+            string text = "";
+            if (_cc > 0 && dir != "")
+                try
+                {
+                    var link = Path.Combine(dir, "cc-in.ts"); if (Path.GetFullPath(file) != link && new FileInfo(file).Length < 200_000_000) File.Copy(file, link, true);
+                    if (File.Exists(link)) { var (srt, _) = Ffmpeg.RunIn(dir, new[] { "-v", "error", "-f", "lavfi", "-i", "movie=cc-in.ts[out+subcc]", "-map", "0:s", "-f", "srt", "-" }, ct, false); text = Regex.Replace(string.Join(" / ", System.Text.Encoding.UTF8.GetString(srt).Split('\n').Select(l => Regex.Replace(l, @"<[^>]*>|\{[^}]*\}", "").Trim()).Where(l => l != "" && !Regex.IsMatch(l, @"^\d+$|-->")).Distinct().Take(3)), @"\s+", " "); }
+                }
+                catch (Exception e) when (e is not OperationCanceledException) { }
+            Add("Picture", "Captions (CEA-608)", _cc == 0 ? "missing" : $"in {Math.Min(100, 100.0 * _cc / fr.Count):0} % of frames", _cc == 0 ? "error" : "ok", _cc == 0 ? "The test sends captions, but none arrived. Something re-encoded the picture without them." : text == "" ? "" : "Reads: " + text);
         }
 
         // delay: when each frame was made (in the strip) against when it was decoded here
@@ -233,9 +246,10 @@ public sealed class Checker
         {
             double pct = s.Packets > 0 ? 100.0 * s.ReportedLost / s.Packets : 0;
             Add("SRT", "Round trip", $"{s.RttMs:0.0} ms", "info"); Add("SRT", "Latency agreed", $"{s.LatencyMs} ms", s.RttMs > 1 && s.LatencyMs < 3 * s.RttMs ? "warn" : "ok", s.RttMs > 1 && s.LatencyMs < 3 * s.RttMs ? $"Use at least 4 round trips: {Math.Ceiling(s.RttMs * 4 / 10) * 10:0} ms." : "");
-            Add("SRT", "Packets lost on the way", $"{s.ReportedLost} ({pct:0.00} %)", pct < 1 ? "ok" : t?.Net != null ? "info" : "warn", "SRT asks for these again."); Add("SRT", "Sent again", s.Retransmitted.ToString()); if (s.PeerVersion != "") Add("SRT", "Far-end SRT version", s.PeerVersion);
+            Add("SRT", "Packets lost on the way", $"{s.ReportedLost} ({pct:0.00} %)", pct < 1 ? "ok" : t?.Net != null ? "info" : "warn", "SRT asks for these again."); Add("SRT", "Sent again", s.Retransmitted.ToString()); if (s.Misaligned > s.Packets / 100) Add("SRT", "Packets not aligned", $"{100.0 * s.Misaligned / Math.Max(1, s.Packets):0} %", "warn", "SRT packets should hold whole 188-byte transport packets. As sent, one lost packet also damages its neighbours."); if (s.PeerVersion != "") Add("SRT", "Far-end SRT version", s.PeerVersion);
         }
         bool err = r.Items.Any(i => i.Level == "error"), warn = r.Items.Any(i => i.Level == "warn");
+        r.Items = r.Items.GroupBy(i => i.Group).SelectMany(g => g).ToList(); // one block per group
         r.Level = err ? "error" : warn ? "warn" : "ok";
         var firsts = r.Items.Where(i => i.Level == (err ? "error" : "warn")).Select(i => $"{i.Name.ToLowerInvariant()}: {i.Value}").Take(2);
         r.Verdict = err ? "Problem found: " + string.Join("; ", firsts) : warn ? "Passed, with a remark: " + string.Join("; ", firsts) : "All checks passed"; Stage = "Done"; Progress = 1;
@@ -244,12 +258,13 @@ public sealed class Checker
     static string Clean(string s) => Regex.Replace(Regex.Replace(s, @"\(\[[^\)]*\)\s*(\([^)]*\))?", ""), @", (start [\d.]+|\d+k? tbn|[\d.]+k? tbr|SAR \S+ DAR [^\],]+)|\[SAR [^\]]*\]", "").Replace(" ,", ",").Replace(" (default)", "").Trim();
     static int Channels(string a) => a.Contains("7.1") ? 8 : a.Contains("5.1") ? 6 : a.Contains("mono") ? 1 : Regex.Match(a, @"(\d+) channels") is { Success: true } m ? int.Parse(m.Groups[1].Value) : a.Contains("quad") || a.Contains("4.0") ? 4 : 2;
 
+    int _cc; // pictures that carried caption data
     List<Frame> Frames(string file, (int w, int h) size, string lim, CancellationToken ct)
     {
         var l = new List<Frame>(); var pts = new System.Collections.Concurrent.BlockingCollection<double>();
         using var p = Ffmpeg.Start(new[] { "-v", "info", "-i", file, "-map", "0:v:0", "-t", lim, "-fps_mode", "passthrough", "-vf", $"scale={GW}:{GH}:flags=area,format=gray,showinfo=checksum=0", "-f", "rawvideo", "pipe:1", "-map", "0:v?", "-map", "0:a?", "-c", "copy", "-f", "null", "-" }); p.StandardInput.Close();
         using var reg = ct.Register(() => Ffmpeg.Kill(p)); var rx = new Regex(@"\] n:\s*\d+ pts:\s*\S+ pts_time:(\S+)");
-        var te = Task.Run(() => { string? s; while ((s = p.StandardError.ReadLine()) != null) { var m = rx.Match(s); if (m.Success) pts.Add(D(m.Groups[1].Value)); } pts.CompleteAdding(); });
+        var te = Task.Run(() => { string? s; while ((s = p.StandardError.ReadLine()) != null) { var m = rx.Match(s); if (m.Success) pts.Add(D(m.Groups[1].Value)); else if (s.Contains("A53") || s.Contains("Closed Captions")) _cc++; } pts.CompleteAdding(); });
         var b = new byte[GW * GH]; byte[]? prev = null; int i = 0;
         while (Fill(p.StandardOutput.BaseStream, b))
         {
@@ -263,7 +278,7 @@ public sealed class Checker
     static (int lost, int repeated, int disorder, int total) Continuity(List<Frame> g)
     {
         int lost = 0, rep = 0, dis = 0;
-        for (int i = 1; i < g.Count; i++) { int d = g[i].N - g[i - 1].N; if (d == 0) rep++; else if (d > 1 && d < 5000) lost += d - 1; else if (d < 0 && d > -200 && g[i].Ms + 5000 > g[i - 1].Ms && g[i].Ms < g[i - 1].Ms) dis++; }
+        for (int i = 1; i < g.Count; i++) { int d = g[i].N - g[i - 1].N; if (d == 0) rep++; else if (d > 1 && d < 5000) lost += Math.Max(0, d - (g[i].I - g[i - 1].I)); /* a picture that came but can't be read is not lost */ else if (d < 0 && d > -200 && g[i].Ms + 5000 > g[i - 1].Ms && g[i].Ms < g[i - 1].Ms) dis++; }
         return (lost, rep, dis, g.Count + lost - rep);
     }
 
@@ -403,8 +418,8 @@ public sealed class Checker
         add("Stream", "Bitrate", $"{m.Mbps:0.00} Mb/s", "info", m.Nulls > 0 ? $"{100.0 * m.Nulls / Math.Max(1, m.Packets):0} % null packets." : "");
         add("Stream", "Contents", string.Join(", ", m.Streams.Select(s => $"{TsMeter.TypeName(s.type)} (PID {s.pid})")), "info", m.Service);
         add("Stream", "Continuity errors", m.CcErrors.ToString(), t?.Hard == true && m.CcErrors > 0 ? "info" : L(m.CcErrors == 0, "drop", "cc", "junk"), m.CcErrors > 0 ? Exp("drop", "cc") ? made : "Packets went missing on the way." : "");
-        if (m.Tei > 0) add("Stream", "Packets marked faulty", m.Tei.ToString(), L(false, "tei"), Exp("tei") ? made : "");
-        if (m.SyncLoss > 0) add("Stream", "Sync losses", m.SyncLoss.ToString(), "error", "The stream has bytes in it that aren't transport packets.");
+        if (m.Tei > 0) add("Stream", "Packets marked faulty", m.Tei.ToString(), t?.Hard == true ? "info" : L(false, "tei"), Exp("tei") ? made : "");
+        if (m.SyncLoss > 0) add("Stream", "Sync losses", m.SyncLoss.ToString(), t?.Hard == true ? "info" : "error", "The stream has bytes in it that aren't transport packets.");
         add("Stream", "Longest clock (PCR) gap", $"{m.MaxPcrGapMs:0} ms", m.MaxPcrGapMs <= 100 ? "ok" : Exp("nopcr", "drop", "stall", "pcrjit") || t?.Hard == true ? "info" : "warn", m.MaxPcrGapMs > 100 ? Exp("nopcr") ? made : "The limit is 100 ms." : "");
         if (m.PcrJumps > 0) add("Stream", "Clock jumps", m.PcrJumps.ToString(), Exp("ptsjump") || t?.Hard == true ? "info" : "warn", Exp("ptsjump") ? made : "");
         if (m.MaxPatGapMs > 500) add("Stream", "Longest PAT gap", $"{m.MaxPatGapMs:0} ms", L(false, "nopat") == "error" ? "warn" : "info", Exp("nopat") ? made : "The limit is 500 ms.");

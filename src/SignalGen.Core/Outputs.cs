@@ -21,6 +21,7 @@ public interface IOutput : IDisposable
 /// <summary>SRT, RIST and RTMP through FFmpeg. It runs apart from the encoder, so a lost link never stops the signal and a new test never drops the link.</summary>
 public sealed class FfmpegOutput : IOutput
 {
+    int _msg => Math.Max(188, _s.PktSize / 188 * 188);
     readonly Settings _s; readonly int _index; readonly BlockingCollection<byte[]> _q = new(4000);
     readonly CancellationTokenSource _cts = new(); Process? _p; SrtRelay? _relay; NetSim? _net; volatile string _state = "starting"; string? _err; long _sent; long _dropped; int _fails; volatile bool _kick;
     public string State { get { var r = _relay?.Snapshot(); return r != null && _state == "sending" ? r.Connected ? "connected" : r.State == "refused" ? "refused" : r.State : _state; } }
@@ -52,7 +53,7 @@ public sealed class FfmpegOutput : IOutput
         string url = s.Proto == "rist"
             ? $"rist://{s.Host}:{port}?buffer_size={s.Latency}&pkt_size={s.PktSize}" + (s.Passphrase != "" ? $"&encryption={s.KeyLen * 8}&secret={Uri.EscapeDataString(s.Passphrase)}" : "")
             : _relay != null ? SrtUrl(s, "127.0.0.1", _relay.LocalPort, s.Mode) : SrtUrl(s, s.Mode == "listener" ? "0.0.0.0" : s.Host, port, s.Mode);
-        return new() { "-v", "warning", "-fflags", "+nobuffer", "-f", "data", "-i", "pipe:0", "-map", "0", "-c", "copy", "-flush_packets", "1", "-f", "data", url };
+        return new() { "-v", "warning", "-fflags", "+nobuffer", "-blocksize", _msg.ToString(), "-raw_packet_size", _msg.ToString(), "-f", "data", "-i", "pipe:0", "-map", "0", "-c", "copy", "-flush_packets", "1", "-f", "data", url };
     }
 
     public void Write(byte[] b, int n)
@@ -75,11 +76,13 @@ public sealed class FfmpegOutput : IOutput
                 _state = "sending";
                 var er = Task.Run(() => { string? l; while ((l = p.StandardError.ReadLine()) != null) { if (l.Trim() == "") continue; tail.Enqueue(l); while (tail.Count > 12) tail.TryDequeue(out _); } });
                 while (_q.TryTake(out _)) { }
-                var si = p.StandardInput.BaseStream;
+                var si = p.StandardInput.BaseStream; var block = new byte[_msg]; int fill = 0;
                 while (!_cts.IsCancellationRequested && !p.HasExited && !_kick)
                 {
                     if (!_q.TryTake(out var b, 100)) continue;
-                    si.Write(b, 0, b.Length); si.Flush(); _sent += b.Length;
+                    // one write is one message: always whole transport packets, seven in a normal SRT packet
+                    for (int i = 0; i < b.Length;) { int n = Math.Min(_msg - fill, b.Length - i); Buffer.BlockCopy(b, i, block, fill, n); fill += n; i += n; if (fill == _msg) { si.Write(block, 0, fill); fill = 0; } }
+                    si.Flush(); _sent += b.Length;
                     if (born.Elapsed.TotalSeconds > 8) { _fails = 0; if (_relay == null) _err = null; }
                 }
                 if (_kick) { try { si.Close(); } catch { } if (!p.WaitForExit(1500)) Ffmpeg.Kill(p); }
