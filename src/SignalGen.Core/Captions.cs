@@ -45,6 +45,9 @@ public static class Captions
 
     public static void WriteSeed(string path, string style, string fps)
     {
+        // older versions drop the caption data without a word, and the test would then blame the path
+        if (System.Text.RegularExpressions.Regex.Match(Ffmpeg.Version(), @"^ffmpeg version n?(\d+)\.") is { Success: true } old && int.Parse(old.Groups[1].Value) < 7)
+            throw new InvalidOperationException($"This FFmpeg is too old for caption tests: it drops the captions ({Ffmpeg.Version()}). Use the copy that comes with the app.");
         double r = Settings.Rate(fps); int frames = (int)Math.Round(r * 60);
         var dir = Path.GetDirectoryName(path)!; string es = Path.Combine(dir, "cc0.m2v"), es2 = Path.Combine(dir, "cc1.m2v");
         Ffmpeg.Run("-y", "-v", "error", "-f", "lavfi", "-i", $"color=black:s=128x96:r={fps}", "-frames:v", frames.ToString(), "-c:v", "mpeg2video", "-bf", "0", "-g", "15", "-strict", "-1", "-f", "mpeg2video", es);

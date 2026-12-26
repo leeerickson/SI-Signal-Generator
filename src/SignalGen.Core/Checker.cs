@@ -128,7 +128,7 @@ public sealed class Checker
             if (total < 188 * 20)
             {
                 if (r_srt?.Reject is { } rej) throw new InvalidOperationException("The SRT connection was refused: " + rej + ".");
-                if (r_srt is { Packets: 0, Connected: false }) throw new InvalidOperationException("Nothing arrived. " + (url.Contains("listener") ? "No sender connected to this port." : "Check the address and port, and that the far end is sending."));
+                if (r_srt is { Packets: 0, Connections: 0 }) throw new InvalidOperationException("Nothing arrived. " + (url.Contains("listener") ? "No sender connected to this port." : "Check the address and port, and that the far end is sending."));
                 throw new InvalidOperationException("Connected, but no picture data arrived." + (r_srt != null ? " If the sender is running, its packets may be too large for the path: try a packet size of 1128." : ""));
             }
             return (ts, stamps, file);

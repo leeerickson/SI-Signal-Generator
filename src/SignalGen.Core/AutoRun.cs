@@ -49,11 +49,21 @@ public sealed class AutoRun : IDisposable
     {
         s = s.Clone(); s.Proto = "srt"; s.Mode = "caller"; s.Host = "127.0.0.1"; s.Relay = true; s.StreamId = ""; if (s.Port < 1024) s.Port = 21000;
         var c = new Checker(); var e = Encode.Effective(s, t); var rq = new CheckRequest { Url = $"srt://0.0.0.0:{s.Port}?mode=listener", Seconds = seconds, Passphrase = s.Passphrase, Latency = s.Latency, LineUp = s.LineUp };
-        var rx = c.RunAsync(rq, ct); await Task.Delay(500, ct);
-        using var ss = new SendSession(s); ss.Start(t); var r = await rx; var st = ss.Status();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct); var rx = c.RunAsync(rq, stop.Token); await Task.Delay(500, ct);
+        using var ss = new SendSession(s);
+        try { ss.Start(t); }
+        catch (InvalidOperationException x)
+        {
+            stop.Cancel(); try { await rx; } catch (OperationCanceledException) { }
+            return Want(t, new() { Error = x.Message, Level = "error", Verdict = x.Message });
+        }
+        var r = await rx; var st = ss.Status();
         if (st.Error != null) { r.Error = st.Error; r.Level = "error"; r.Verdict = st.Error; }
         if (st.Note != null) r.Items.Insert(0, new() { Group = "Sender", Name = "Encoder speed", Value = $"{st.Speed:0.00}×", Level = "warn", Note = st.Note });
         if (st.Note != null && st.Error == null && st.Speed < .97 && r.Level == "error") { r.Level = "warn"; r.Verdict = $"This computer is too slow for this test ({st.Speed:0.00}× speed), so the result says nothing about the link"; }
+        // the large-packet test is right when the link connects and nothing gets through
+        if (st.Error == null && r.Error != null && t.Net is { Mtu: > 0 } n && e.PktSize > n.Mtu && st.Outputs.Any(o => o.Srt is { Connections: > 0 }))
+        { r.Error = null; r.Level = "ok"; r.Verdict = "As expected: it connects, but no picture gets through. Set the packet size to 1128 to cure it."; }
         return Want(t, r);
     }
     public void Stop() => _cts.Cancel();
